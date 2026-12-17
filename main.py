@@ -188,6 +188,33 @@ def vc_bb(R, adj, chosen, best):
                 R &= ~b
                 progress = True
                 break
+            if d == 2:
+                v1b = nb & -nb
+                nb2 = nb ^ v1b
+                v2b = nb2
+                v1 = v1b.bit_length() - 1
+                v2 = v2b.bit_length() - 1
+                if not (adj[v1] >> v2) & 1:
+                    # fold: x repurposes v's slot; cover grows by 1
+                    xs = (adj[v1] | adj[v2]) & R & ~b & ~v1b & ~v2b
+                    undo.append((v, adj[v]))
+                    undo.append((v1, adj[v1]))
+                    undo.append((v2, adj[v2]))
+                    ys = xs
+                    my = ys
+                    while my:
+                        yb = my & -my
+                        my ^= yb
+                        y = yb.bit_length() - 1
+                        undo.append((y, adj[y]))
+                        adj[y] = (adj[y] & ~v1b & ~v2b) | b
+                    adj[v] = xs
+                    adj[v1] = 0
+                    adj[v2] = 0
+                    chosen += 1
+                    R &= ~(v1b | v2b)
+                    progress = True
+                    break
         if not progress:
             break
     if R == 0:
@@ -195,8 +222,7 @@ def vc_bb(R, adj, chosen, best):
         for i, old in reversed(undo):
             adj[i] = old
         return result
-    # bound: greedy maximal matching (cheap)
-    # pick vertex of max degree
+    # single pass: max-degree vertex (branching vertex + first clique seed)
     best_v = -1
     best_d = -1
     best_nb = 0
@@ -211,7 +237,8 @@ def vc_bb(R, adj, chosen, best):
             best_d = d
             best_v = v
             best_nb = nb
-    lb = greedy_matching_lower(R, adj)
+    # bound: greedy clique cover seeded with the branching vertex
+    lb = clique_cover_lower(R, adj, best_v)
     if chosen + lb >= best:
         result = best
         for i, old in reversed(undo):
